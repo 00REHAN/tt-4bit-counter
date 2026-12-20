@@ -1,42 +1,104 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+# 4-bit synchronous counter ASIC
 
-# Tiny Tapeout Verilog Project Template
+[![GDS build](https://github.com/00REHAN/tt-4bit-counter/actions/workflows/gds.yaml/badge.svg)](https://github.com/00REHAN/tt-4bit-counter/actions/workflows/gds.yaml)
+[![RTL tests](https://github.com/00REHAN/tt-4bit-counter/actions/workflows/test.yaml/badge.svg)](https://github.com/00REHAN/tt-4bit-counter/actions/workflows/test.yaml)
 
-- [Read the documentation for project](docs/info.md)
+A modulo-16 counter designed in Verilog and taken through synthesis, placement, routing and physical verification on **IHP 130 nm CMOS5L**. The design fits one Tiny Tapeout tile and meets its **50 MHz** timing target at all three analysed corners.
 
-## What is Tiny Tapeout?
+[Explore the layout](https://00rehan.github.io/tt-4bit-counter/) · [Read the datasheet](docs/info.md) · [Inspect the verified build](https://github.com/00REHAN/tt-4bit-counter/actions/runs/50556214033/attempts/2)
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+![Routed counter detail with metal tracks crossing the standard cell rows](docs/images/routing.webp)
 
-To learn more and get started, visit https://tinytapeout.com.
+*Detail of the routed layout. The project reached a verified GDSII layout. All results below come from simulation and design tools, with no fabricated silicon measurements.*
 
-## Set up your Verilog project
+## How it counts
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+On each rising edge, [the counter](src/counter.v) samples `rst_n`. A low value clears the register. Otherwise the register increments by one. Four bits hold values from 0 to 15, so the carry out of `1111 + 1` drops away and the next value is `0000`.
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+![Yosys RTL view showing the register feeding the adder and the sum returning to D](docs/images/rtl.webp)
 
-## Enable GitHub actions to build the results page
+The [Tiny Tapeout wrapper](src/project.v) exposes the count directly. To test it on a board, hold reset low across two rising edges, release it and single-step the clock. The low four output bits should cycle through all 16 values.
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+| Signal | Behaviour |
+| --- | --- |
+| `clk` | Rising-edge clock, 20 ns target period |
+| `rst_n` | Active-low synchronous reset |
+| `uo_out[3:0]` | Counter value, bit 0 is the least significant bit |
+| `uo_out[7:4]` | Always zero |
+| `uio_oe`, `uio_out` | Both zero, so bidirectional output drivers stay disabled |
+| `ui_in`, `uio_in`, `ena` | Unused by the counter logic |
 
-## Resources
+## Verification
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
+The [cocotb test](test/test.py) drives the [Verilog testbench](test/tb.v) at 50 MHz. It holds reset for five rising edges, checks 40 consecutive counts against a modulo-16 reference, then asserts reset again. Comparing all eight output bits also catches stray values in the upper nibble.
 
-## What next?
+| Check | Observed result |
+| --- | --- |
+| First increment | 1 at 110 ns |
+| Rollover on cycles 16 and 32 | 0 at 410 ns and 730 ns |
+| Reset during counting | 8 at 890 ns, then 0 at 910 ns |
+| RTL and gate-level tests | Both passed |
 
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+![GTKWave showing the clock, reset and counter in hexadecimal and decimal](docs/images/waveform.webp)
+
+*Earlier standalone RTL simulation at 100 MHz. The two count traces show the same four wires in hexadecimal and decimal. At 175 ns, F (15) wraps to 0.*
+
+To check that the test could catch a real error, I temporarily changed the rollover value to 1. The first mismatch appeared on cycle 16, exactly when the reference expected zero. The test passed again after restoring the RTL.
+
+## From RTL to layout
+
+Generic Yosys synthesis produced four flip-flops and six logic gates. The inverter toggles bit 0 every cycle. Each higher bit toggles only when all lower bits are high.
+
+<details>
+<summary>Inspect the generic gate-level schematic</summary>
+
+![Yosys schematic of the four flip-flops and six gates implementing the incrementer](docs/images/gates.webp)
+
+</details>
+
+The Tiny Tapeout workflow used LibreLane and OpenROAD to map the logic to IHP cells, distribute power and clock, and route the tile. The full layout looks dense even though reported standard-cell utilisation was only **2.445%**. The GDS also contains 2,215 decoupling capacitors and 87 filler cells.
+
+| Full tile in KLayout | One flip-flop in KLayout |
+| --- | --- |
+| [![Full counter tile and layer list](docs/images/tile.webp)](docs/images/tile.webp) | [![Isolated IHP D flip-flop layout](docs/images/flip-flop.webp)](docs/images/flip-flop.webp) |
+| 202.08 × 154.98 µm | `sg13cmos5l_dfrbpq_1`, one of four instances |
+
+## Post-route results
+
+Results from [commit e0548ab](https://github.com/00REHAN/tt-4bit-counter/commit/e0548ab38a8c56413b3436d5df4f8199f0f4e633) with a 20 ns clock constraint. Positive slack means the path met its timing requirement.
+
+| Process corner | Voltage | Temperature | Worst setup slack | Worst hold slack |
+| --- | ---: | ---: | ---: | ---: |
+| Fast | 1.32 V | −40 °C | +15.4854 ns | +0.1878 ns |
+| Typical | 1.20 V | 25 °C | +15.3597 ns | +0.4066 ns |
+| Slow | 1.08 V | 125 °C | +15.1396 ns | +0.7857 ns |
+
+- **Timing.** All corners passed. The tightest setup path ended at `uo_out[1]`. OpenSTA estimated 381.24 MHz for the internal clock at the slow corner. The full interface was checked at 50 MHz.
+- **Power.** The typical-corner estimate was 41.35 µW. Clock distribution accounted for 27.48 µW (66.5%) under the tool's activity assumptions.
+- **Physical checks.** The router reduced violations from four to two to zero. Layout versus schematic (LVS) reported zero errors, and the Tiny Tapeout precheck passed, including KLayout DRC.
+
+The [build artifacts](https://github.com/00REHAN/tt-4bit-counter/actions/runs/50556214033/attempts/2#artifacts) include `GDS_logs` and `precheck_reports`. Look under `runs/wokwi/final/metrics.json` and `runs/wokwi/55-openroad-stapostpnr/` in the logs for the numbers above.
+
+## Run the RTL test locally
+
+On Ubuntu or WSL2, install Git, Make, Python 3 with venv, and Icarus Verilog. GTKWave is optional for waveform inspection.
+
+```bash
+sudo apt update
+sudo apt install -y git make python3 python3-venv iverilog
+git clone https://github.com/00REHAN/tt-4bit-counter.git
+cd tt-4bit-counter
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r test/requirements.txt
+cd test
+make
+```
+
+Expect `TESTS=1 PASS=1 FAIL=0 SKIP=0`. To inspect the waveform, run `gtkwave tb.fst` from the same directory.
+
+For the physical build, run the [GDS workflow](.github/workflows/gds.yaml) from GitHub Actions. It uses [the project configuration](info.yaml) and [physical design settings](src/config.json). The local RTL test requires no PDK.
+
+---
+
+**Mohammed Rehan Saleem** · [Tiny Tapeout IHP template](https://github.com/TinyTapeout/ttihp-verilog-template) · [License](LICENSE)
