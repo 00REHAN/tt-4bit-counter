@@ -5,11 +5,15 @@
 
 A modulo-16 counter designed in Verilog and taken through synthesis, placement, routing and physical verification on **IHP 130 nm CMOS5L**. The design fits one Tiny Tapeout tile and meets its **50 MHz** timing target at all three analysed corners.
 
-[Explore the layout](https://00rehan.github.io/tt-4bit-counter/) · [Read the datasheet](docs/info.md) · [Inspect the verified build](https://github.com/00REHAN/tt-4bit-counter/actions/runs/50556214033/attempts/2)
+[Full-size 2D layout](docs/images/layout.png) · [Interactive 3D viewer](https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&model=https%3A%2F%2F00rehan.github.io%2Ftt-4bit-counter%2Ftinytapeout.oas) · [Read the datasheet](docs/info.md) · [Inspect the verified build](https://github.com/00REHAN/tt-4bit-counter/actions/runs/50556214033/attempts/2)
 
-![Routed counter detail with metal tracks crossing the standard cell rows](docs/images/routing.webp)
+| [2D · Full tile](docs/images/layout.png) | [3D · Counter routing](https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&model=https%3A%2F%2F00rehan.github.io%2Ftt-4bit-counter%2Ftinytapeout.oas) |
+|:---:|:---:|
+| [![Full routed counter tile from the Tiny Tapeout GDS build](docs/images/layout.png)](docs/images/layout.png) | [![Angled view of the metal tracks and vias above the counter logic](docs/images/layout-3d.webp)](https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&model=https%3A%2F%2F00rehan.github.io%2Ftt-4bit-counter%2Ftinytapeout.oas) |
 
-*Detail of the routed layout. The project reached a verified GDSII layout. All results below come from simulation and design tools, with no fabricated silicon measurements.*
+The four flip-flops sit just below the top edge of the tile. The 2D view comes from the Actions build. The 3D close-up uses the same GDS geometry with illustrative colours and layer spacing. Select it to rotate and zoom the layout.
+
+*The results below come from simulation and physical verification. No silicon measurements were taken.*
 
 ## How it counts
 
@@ -57,6 +61,13 @@ Generic Yosys synthesis produced four flip-flops and six logic gates. The invert
 </details>
 
 The Tiny Tapeout workflow used LibreLane and OpenROAD to map the logic to IHP cells, distribute power and clock, and route the tile. The full layout looks dense even though reported standard-cell utilisation was only **2.445%**. The GDS also contains 2,215 decoupling capacitors and 87 filler cells.
+
+<details>
+<summary>Routing detail in the Tiny Tapeout viewer</summary>
+
+[![Metal tracks crossing the counter’s standard-cell rows](docs/images/routing.webp)](https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&model=https%3A%2F%2F00rehan.github.io%2Ftt-4bit-counter%2Ftinytapeout.oas)
+
+</details>
 
 | Full tile in KLayout | One flip-flop in KLayout |
 | --- | --- |
